@@ -222,7 +222,7 @@ const submitQuestion = async question => {
     out.textContent = 'Could not reach the server: ' + err.message;
   } finally {
     $('send').disabled = false;
-    setStatus('idle');
+    // Do not reset status here: speak() owns 'speaking' (utter.onend resets it).
   }
 };
 
