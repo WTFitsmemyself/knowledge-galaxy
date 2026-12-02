@@ -17,16 +17,24 @@
   #pgroup { font-size: 12px; letter-spacing: .12em; text-transform: uppercase; margin-bottom: 10px; }
   #close { position: absolute; top: 10px; right: 12px; background: none; border: 0; color: #9aa6d6; font-size: 20px; cursor: pointer; }
   #chat { position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); width: min(720px, calc(100% - 32px)); }
+  #status { position: fixed; top: 12px; left: 16px; font-size: 12px; color: #9aa6d6; pointer-events: none; }
+  #status.idle { color: #6b7280; }
+  #status.listening { color: #7fddff; }
+  #status.thinking { color: #ffd166; }
+  #status.speaking { color: #ff7ad9; }
+  #status.unsupported { color: #ff8a5c; }
   #answer { margin-bottom: 8px; padding: 12px 16px; background: rgba(8, 10, 22, .82);
     border: 1px solid rgba(140, 160, 255, .25); border-radius: 14px; backdrop-filter: blur(10px); }
   #answer:empty { display: none; }
   #answer.err { border-color: rgba(255, 120, 120, .5); color: #ffc9c9; }
-  #chat form { display: flex; gap: 8px; }
+  #chat form { display: flex; gap: 8px; align-items: center; }
   #q { flex: 1; padding: 12px 16px; border-radius: 999px; border: 1px solid rgba(140, 160, 255, .35);
     background: rgba(8, 10, 22, .82); color: #fff; font: inherit; outline: none; }
   #q:focus { border-color: #8ea2ff; }
   #chat button { padding: 0 20px; border-radius: 999px; border: 0; background: #5b6cff; color: #fff; font: inherit; cursor: pointer; }
   #chat button:disabled { opacity: .5; }
+  #mic { padding: 0 18px; font-size: 20px; line-height: 1; border-radius: 999px; border: 1px solid rgba(140, 160, 255, .35);
+    background: rgba(8, 10, 22, .82); color: #fff; cursor: pointer; }
 </style>
 </head>
 <body>
@@ -36,10 +44,12 @@
   <h2 id="ptitle"></h2><div id="pgroup"></div><div id="ptext"></div>
 </aside>
 <div id="chat">
+  <div id="status" class="idle" role="status" aria-live="polite">idle</div>
   <div id="answer" role="status"></div>
   <form id="form">
     <input id="q" autocomplete="off" placeholder="Ask your notes…" aria-label="Ask your notes">
     <button id="send">Ask</button>
+    <button id="mic" type="button" aria-label="Toggle microphone">🎤</button>
   </form>
 </div>
 
@@ -50,14 +60,195 @@
 import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.175.0/build/three.module.js';
 import { UnrealBloomPass } from 'https://cdn.jsdelivr.net/npm/three@0.175.0/examples/jsm/postprocessing/UnrealBloomPass.js/+esm';
 
-const $ = id => document.getElementById(id);
-const PALETTE = ['#6ea8ff', '#ff7ad9', '#ffd166', '#5eead4', '#b794f6', '#ff8a5c'];
-const groups = [...new Set(GRAPH.nodes.map(n => n.group))];
-const colour = n => PALETTE[groups.indexOf(n.group) % PALETTE.length];
+// ---- Voice (browser-only, no paid services) ----
+const FINISH_MS = 900; // how long silence must last before a sentence is "final"
 
+const VOICE_ROUTES = [
+  { pattern: /\b(stop|quit|end|halt)\b/i, handler: 'stop' },
+  { pattern: /\b(wait|hold)\b/i, handler: 'ignore' },
+  { pattern: /\b(help|what can you do|what do you do)\b/i, handler: 'help' },
+];
+
+const $ = id => document.getElementById(id);
+
+// ---- speaking ----
+let audioUnlocked = false;
+document.addEventListener('pointerdown', () => { audioUnlocked = true; }, { once: true });
+
+const speechSynthesis$ = typeof speechSynthesis !== 'undefined' ? speechSynthesis : null;
+
+const isMuted = () => /\?mute=1/.test(window.location.search);
+
+const pickAnimeWifuVoice = () => {
+  const voices = speechSynthesis$.getVoices();
+  if (!voices.length) return null;
+  const ja = voices.filter(v => v.lang && v.lang.startsWith('ja'));
+  if (ja.length) return ja[0];
+  const female = voices.filter(v => /female|woman|girl/i.test(v.name));
+  if (female.length) return female[0];
+  return voices[0];
+};
+
+let speaking = false;
+const setStatus = kind => {
+  $('status').className = kind;
+  $('status').textContent = kind;
+};
+
+const speak = text => {
+  if (isMuted()) return;
+  if (!audioUnlocked) return; // first spoken line only after user's first click
+  if (!text || !speechSynthesis$) return;
+  speechSynthesis$.cancel();
+  const utter = new SpeechSynthesisUtterance(text);
+  const v = pickAnimeWifuVoice();
+  if (v) utter.voice = v;
+  utter.rate = 1.05;
+  utter.onend = () => { speaking = false; setStatus('idle'); };
+  speechSynthesis$.speak(utter);
+  speaking = true;
+  setStatus('speaking');
+};
+
+// ---- listening ----
+const SR = (() => {
+  if (typeof window.SpeechRecognition !== 'undefined') return window.SpeechRecognition;
+  if (typeof window.webkitSpeechRecognition !== 'undefined') return window.webkitSpeechRecognition;
+  return null;
+})();
+
+let recognition = null;
+let listening = false;
+let buffer = '';
+let finishTimer = null;
+
+const startListening = () => {
+  if (!SR) {
+    setStatus('unsupported');
+    return;
+  }
+  recognition = new SR();
+  recognition.continuous = true;
+  recognition.interimResults = true;
+  recognition.lang = 'en-US';
+  recognition.onresult = onResult;
+  recognition.onend = () => { if (listening) startListening(); };
+  recognition.onerror = (e) => { if (e.error === 'no-speech') { /* silence, keep listening */ } else if (listening) startListening(); };
+  try { recognition.start(); } catch (e) { setStatus('error'); return; }
+  listening = true;
+  setStatus('listening');
+};
+
+const stopListening = () => {
+  if (!listening) return;
+  listening = false;
+  if (recognition) { recognition.stop(); recognition = null; }
+  buffer = '';
+};
+
+const onResult = event => {
+  let finalText = '';
+  for (let i = event.resultIndex; i < event.results.length; i++) {
+    const result = event.results[i];
+    if (result.isFinal) finalText += result[0].transcript + ' ';
+  }
+  if (!finalText) return;
+  const cmd = processVoice(finalText);
+  if (cmd !== 'brain') {
+    handleVoiceCommand(cmd, finalText);
+  } else {
+    buffer += finalText;
+    scheduleFinish();
+  }
+};
+
+const scheduleFinish = () => {
+  if (finishTimer) clearTimeout(finishTimer);
+  finishTimer = setTimeout(() => {
+    finishTimer = null;
+    const text = buffer.trim();
+    buffer = '';
+    if (text) {
+      const cmd = processVoice(text);
+      if (cmd === 'brain') submitQuestion(text);
+      else handleVoiceCommand(cmd, text);
+    }
+  }, FINISH_MS);
+};
+
+// ---- voice routes (checked BEFORE any sentence goes to the brain) ----
+const processVoice = text => {
+  for (const r of VOICE_ROUTES) {
+    if (r.pattern.test(text)) return r.handler;
+  }
+  return 'brain';
+};
+
+const handleVoiceCommand = (cmd, text) => {
+  switch (cmd) {
+    case 'stop':
+      stopListening();
+      break;
+    case 'ignore':
+      buffer = '';
+      setStatus('idle');
+      break;
+    case 'help': {
+      speak('I can answer questions from your notes, or take commands. Try stop, wait, or help.');
+      break;
+    }
+  }
+};
+
+// ---- chat ----
+const submitQuestion = async question => {
+  setStatus('thinking');
+  const out = $('answer');
+  $('send').disabled = true;
+  out.className = ''; out.textContent = 'Thinking…';
+  try {
+    const r = await fetch('/chat', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ question })
+    });
+    const d = await r.json();
+    out.className = d.error ? 'err' : '';
+    out.textContent = d.error || d.answer;
+    if (d.nodes && d.nodes.length) light(new Set(d.nodes));
+    if (!d.error) speak(d.answer);
+  } catch (err) {
+    out.className = 'err';
+    out.textContent = 'Could not reach the server: ' + err.message;
+  } finally {
+    $('send').disabled = false;
+    setStatus('idle');
+  }
+};
+
+// ---- wiring ----
+$('form').onsubmit = e => {
+  e.preventDefault();
+  const question = $('q').value.trim();
+  if (!question) return;
+  $('q').value = '';
+  submitQuestion(question);
+};
+
+$('mic').addEventListener('click', () => {
+  if (listening) {
+    stopListening();
+    $('mic').textContent = '🎤';
+  } else {
+    startListening();
+    $('mic').textContent = '⏹';
+  }
+});
+
+// ---- the existing galaxy (kept untouched) ----
 const neighbours = GRAPH.nodes.map(() => new Set());
 GRAPH.links.forEach(l => { neighbours[l.source].add(l.target); neighbours[l.target].add(l.source); });
-let lit = null; // Set of node ids to highlight, or null for "everything normal"
+let lit = null;
 const linkLit = l => lit && lit.has(l.source.id) && lit.has(l.target.id);
 
 const graph = ForceGraph3D()($('graph'))
@@ -110,26 +301,7 @@ addEventListener('pointerdown', () => {
 });
 addEventListener('resize', () => graph.width(innerWidth).height(innerHeight));
 
-// brain
-$('form').onsubmit = async e => {
-  e.preventDefault();
-  const question = $('q').value.trim();
-  if (!question) return;
-  const out = $('answer');
-  $('send').disabled = true; out.className = ''; out.textContent = 'Thinking…';
-  try {
-    const r = await fetch('/chat', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ question }) });
-    const d = await r.json();
-    out.className = d.error ? 'err' : '';
-    out.textContent = d.error || d.answer;
-    if (d.nodes && d.nodes.length) light(new Set(d.nodes));
-    if (!d.error) $('q').value = '';
-  } catch (err) {
-    out.className = 'err'; out.textContent = 'Could not reach the server: ' + err.message;
-  }
-  $('send').disabled = false;
-};
-window.galaxy = { graph, focus }; // handle for console poking and the smoke test
+window.galaxy = { graph, focus };
 </script>
 </body>
 </html>
