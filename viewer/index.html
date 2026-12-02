@@ -133,7 +133,15 @@ const startListening = () => {
   recognition.lang = 'en-US';
   recognition.onresult = onResult;
   recognition.onend = () => { if (listening) startListening(); };
-  recognition.onerror = (e) => { if (e.error === 'no-speech') { /* silence, keep listening */ } else if (listening) startListening(); };
+  recognition.onerror = (e) => {
+    // 'no-speech' just means the service went quiet: onend restarts it.
+    // Any other error (permission, service down) is terminal this tab.
+    if (e.error === 'no-speech') return;
+    if (listening) {
+      setStatus('unsupported');
+      stopListening();
+    }
+  };
   try { recognition.start(); } catch (e) { setStatus('error'); return; }
   listening = true;
   setStatus('listening');
@@ -154,8 +162,8 @@ const onResult = event => {
   }
   if (!finalText) return;
   const cmd = processVoice(finalText);
-  if (cmd !== 'brain') {
-    handleVoiceCommand(cmd, finalText);
+  if (cmd) {
+    cmd(); // voice route matched: bypass the buffer and fire instantly
   } else {
     buffer += finalText;
     scheduleFinish();
@@ -170,35 +178,31 @@ const scheduleFinish = () => {
     buffer = '';
     if (text) {
       const cmd = processVoice(text);
-      if (cmd === 'brain') submitQuestion(text);
-      else handleVoiceCommand(cmd, text);
+      if (cmd) cmd();
+      else submitQuestion(text);
     }
   }, FINISH_MS);
 };
 
 // ---- voice routes (checked BEFORE any sentence goes to the brain) ----
+// Add a new command by pushing { pattern, handler } here; the core below never
+// needs to change.
+const VOICE_ROUTES = [
+  { pattern: /\b(stop|quit|end|halt)\b/i, handler: () => { stopListening(); } },
+  { pattern: /\b(wait|hold)\b/i, handler: () => { buffer = ''; setStatus('idle'); } },
+  { pattern: /\b(help|what can you do|what do you do)\b/i, handler: () => {
+      speak('I can answer questions from your notes, or take commands. Try stop, wait, or help.');
+    } },
+];
+
 const processVoice = text => {
   for (const r of VOICE_ROUTES) {
     if (r.pattern.test(text)) return r.handler;
   }
-  return 'brain';
+  return null;
 };
 
-const handleVoiceCommand = (cmd, text) => {
-  switch (cmd) {
-    case 'stop':
-      stopListening();
-      break;
-    case 'ignore':
-      buffer = '';
-      setStatus('idle');
-      break;
-    case 'help': {
-      speak('I can answer questions from your notes, or take commands. Try stop, wait, or help.');
-      break;
-    }
-  }
-};
+const handleVoiceCommand = command => { command(); };
 
 // ---- chat ----
 const submitQuestion = async question => {
@@ -220,6 +224,7 @@ const submitQuestion = async question => {
   } catch (err) {
     out.className = 'err';
     out.textContent = 'Could not reach the server: ' + err.message;
+    setStatus('idle');
   } finally {
     $('send').disabled = false;
     // Do not reset status here: speak() owns 'speaking' (utter.onend resets it).
