@@ -58,16 +58,9 @@
   integrity="sha384-LPDOi9GJtMLOTUwn16B77nCwZUN+OyFozMjJddWwf7EXi7Bzog8ZaclbVm0bay3e" crossorigin="anonymous"></script>
 <script type="module">
 import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.175.0/build/three.module.js';
-import { UnrealBloomPass } from 'https://cdn.jsdelivr.net/npm/three@0.175.0/examples/jsm/postprocessing/UnrealBloomPass.js/+esm';
 
 // ---- Voice (browser-only, no paid services) ----
 const FINISH_MS = 900; // how long silence must last before a sentence is "final"
-
-const VOICE_ROUTES = [
-  { pattern: /\b(stop|quit|end|halt)\b/i, handler: 'stop' },
-  { pattern: /\b(wait|hold)\b/i, handler: 'ignore' },
-  { pattern: /\b(help|what can you do|what do you do)\b/i, handler: 'help' },
-];
 
 const $ = id => document.getElementById(id);
 
@@ -122,31 +115,6 @@ let listening = false;
 let buffer = '';
 let finishTimer = null;
 
-const startListening = () => {
-  if (!SR) {
-    setStatus('unsupported');
-    return;
-  }
-  recognition = new SR();
-  recognition.continuous = true;
-  recognition.interimResults = true;
-  recognition.lang = 'en-US';
-  recognition.onresult = onResult;
-  recognition.onend = () => { if (listening) startListening(); };
-  recognition.onerror = (e) => {
-    // 'no-speech' just means the service went quiet: onend restarts it.
-    // Any other error (permission, service down) is terminal this tab.
-    if (e.error === 'no-speech') return;
-    if (listening) {
-      setStatus('unsupported');
-      stopListening();
-    }
-  };
-  try { recognition.start(); } catch (e) { setStatus('error'); return; }
-  listening = true;
-  setStatus('listening');
-};
-
 const stopListening = () => {
   if (!listening) return;
   listening = false;
@@ -182,6 +150,42 @@ const scheduleFinish = () => {
       else submitQuestion(text);
     }
   }, FINISH_MS);
+};
+
+const SR = (() => {
+  if (typeof window.SpeechRecognition !== 'undefined') return window.SpeechRecognition;
+  if (typeof window.webkitSpeechRecognition !== 'undefined') return window.webkitSpeechRecognition;
+  return null;
+})();
+
+let recognition = null;
+let listening = false;
+let buffer = '';
+let finishTimer = null;
+
+const startListening = () => {
+  if (!SR) {
+    setStatus('unsupported');
+    return;
+  }
+  recognition = new SR();
+  recognition.continuous = true;
+  recognition.interimResults = true;
+  recognition.lang = 'en-US';
+  recognition.onresult = onResult;
+  recognition.onend = () => { if (listening) startListening(); };
+  recognition.onerror = (e) => {
+    // 'no-speech' just means the service went quiet: onend restarts it.
+    // Any other error (permission, service down) is terminal this tab.
+    if (e.error === 'no-speech') return;
+    if (listening) {
+      setStatus('unsupported');
+      stopListening();
+    }
+  };
+  try { recognition.start(); } catch (e) { setStatus('error'); return; }
+  listening = true;
+  setStatus('listening');
 };
 
 // ---- voice routes (checked BEFORE any sentence goes to the brain) ----
@@ -281,9 +285,6 @@ function focus(n) {
   $('panel').hidden = false;
 }
 $('close').onclick = () => { $('panel').hidden = true; light(null); };
-
-// glow
-graph.postProcessingComposer().addPass(new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 1.6, .8, 0));
 
 // starfield
 const pos = new Float32Array(6000 * 3);
