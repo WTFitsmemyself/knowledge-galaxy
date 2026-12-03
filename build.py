@@ -32,7 +32,7 @@ def build():
             if la in lows[b] or lb in lows[a] or wikis[a] & wikis[b]:
                 links.append({"source": a, "target": b})
     assert all(n["id"] == i for i, n in enumerate(nodes))
-    assert all(0 <= l["source"] < l["target"] < len(nodes) for l in links)
+    assert all(0 <= k["source"] < k["target"] < len(nodes) for k in links)
     OUT.parent.mkdir(exist_ok=True)
     OUT.write_text("const GRAPH = " + json.dumps({"nodes": nodes, "links": links}, ensure_ascii=False) + ";\n", encoding="utf-8")
     return len(nodes), len(links)

@@ -2,6 +2,12 @@
 
 Every version is an annotated git tag. Newest first. `git show <tag>` prints the tag message and the diff.
 
+## v0.9.0 — CI
+
+- `.github/workflows/ci.yml`: install, lint (`ruff`, `node --check`), typecheck (`mypy`), tests (`unittest`, `node --test`) on every PR and on pushes to `main`.
+- Issue templates renamed from `.md` to `.yml`. They were written as issue forms, which GitHub only reads from `.yml` files.
+- `build.py` and `server.py`: two one-line changes so lint and typecheck pass. No behaviour change.
+
 ## v0.8.0 — key from the environment
 
 - `server.py`: `ANTHROPIC_API_KEY`, `ANTHROPIC_BASE_URL` and `GALAXY_MODEL` fill in whatever `config.json` leaves out. `config.json` still wins, and is now optional.
