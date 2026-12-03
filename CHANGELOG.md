@@ -2,6 +2,14 @@
 
 Every version is an annotated git tag. Newest first. `git show <tag>` prints the tag message and the diff.
 
+## v0.6.0 — voice module
+
+- New `viewer/voice.js`: one module that owns speaking, listening, the pause buffer, voice routes and the mute flag. Not loaded by the page yet.
+- `FINISH_MS = 900` is the first line of code. Interim results restart the timer too, so a long second half of a sentence cannot split it.
+- `registerVoiceRoute(pattern, handler)` is exported; `stop` and `wait` are registered through it.
+- Speech before the first click is queued and played on that click.
+- `tests/voice.test.mjs`: 8 tests, run with `node --test`. No dependencies.
+
 ## v0.5.1 — changelog
 
 Adds this file and tags v0.1.0 to v0.5.0 on the existing commits. No code change.
