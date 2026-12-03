@@ -1,0 +1,32 @@
+# Changelog
+
+Every version is an annotated git tag. Newest first. `git show <tag>` prints the tag message and the diff.
+
+## v0.5.1 — changelog
+
+Adds this file and tags v0.1.0 to v0.5.0 on the existing commits. No code change.
+
+## v0.5.0 — inline voice reshuffle (`0baa9e4`)
+
+- Moves the inline voice code around and removes the bloom glow.
+- **Broken:** `SR`, `recognition`, `listening`, `buffer` and `finishTimer` are declared twice. The page script still does not parse.
+
+## v0.4.0 — callable route handlers (`ab003f0`)
+
+- Voice route handlers become functions instead of string names.
+- **Broken:** `VOICE_ROUTES` is declared twice, so the page script no longer parses at all.
+
+## v0.3.0 — docs and templates (`4019eb9`)
+
+- Adds `README.md`, MIT `LICENSE`, `CONTRIBUTING.md`, issue and PR templates.
+- The status line is no longer reset to idle right after an answer. Still broken as in v0.2.0.
+
+## v0.2.0 — first voice attempt (`fde0137`)
+
+- Adds speaking, a mic button, `FINISH_MS = 900`, `VOICE_ROUTES`, `?mute=1` and a status line, all inline in `viewer/index.html`.
+- **Broken:** the `colour` helper was deleted, so the page throws `ReferenceError` and the galaxy does not render.
+- Speech before the first click is dropped, not queued.
+
+## v0.1.0 — baseline (`80b3d12`)
+
+Notes indexer (`build.py`), 3D galaxy viewer, and the `/chat` server. Everything works. No voice.
