@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Serves viewer/ on 127.0.0.1:4700 and answers POST /chat from the notes."""
 import json
+import os
 import re
 from collections import deque
 from functools import partial
@@ -16,7 +17,17 @@ SYSTEM = (
     "If the notes do not cover the question, say so plainly.\n\nNOTES:\n"
 )
 STOP = set("a an and are as at be by do does for from how i in is it my of on or the to what when which who why with you".split())
-history = deque(maxlen=6)  # shortcut: one shared history, add per-session keys if more than one person uses it
+history: deque[dict] = deque(maxlen=6)  # shortcut: one shared history, add per-session keys if more than one person uses it
+
+
+def load_config():
+    """config.json first; the environment fills what it leaves out (see .env.example)."""
+    cfg = json.loads(CONFIG.read_text()) if CONFIG.exists() else {}
+    if str(cfg.get("api_key") or "PASTE").startswith("PASTE"):
+        cfg["api_key"] = os.environ.get("ANTHROPIC_API_KEY", "")
+    cfg.setdefault("model", os.environ.get("GALAXY_MODEL", "claude-opus-5-5"))
+    cfg.setdefault("base_url", os.environ.get("ANTHROPIC_BASE_URL"))
+    return cfg
 
 
 def load_nodes():
@@ -83,9 +94,9 @@ class Handler(SimpleHTTPRequestHandler):
         except Exception:
             return self.send_json(400, {"error": 'Send JSON like {"question": "..."} (max 10 KB).'})
         try:
-            cfg = json.loads(CONFIG.read_text())  # re-read each time: pasting a key needs no restart
-            if not cfg.get("api_key") or cfg["api_key"].startswith("PASTE"):
-                return self.send_json(503, {"error": "No API key yet. Put your key in config.json (project root) as \"api_key\"."})
+            cfg = load_config()  # re-read each time: pasting a key needs no restart
+            if not cfg["api_key"]:
+                return self.send_json(503, {"error": "No API key yet. Put it in config.json as \"api_key\", or set ANTHROPIC_API_KEY."})
             self.send_json(200, ask(question, load_nodes(), cfg))
         except Exception as e:
             self.send_json(502, {"error": "Chat failed: %s: %s" % (type(e).__name__, str(e)[:300])})

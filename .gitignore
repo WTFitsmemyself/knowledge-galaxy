@@ -2,5 +2,11 @@
 __pycache__/
 .DS_Store
 .idea/
-# holds the API key, copy config.example.json to create it
+.mypy_cache/
+.ruff_cache/
+node_modules/
+# hold the API key; copy config.example.json or .env.example to create them
 config.json
+.env
+.env.*
+!.env.example

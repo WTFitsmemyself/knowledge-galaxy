@@ -2,6 +2,12 @@
 
 Every version is an annotated git tag. Newest first. `git show <tag>` prints the tag message and the diff.
 
+## v0.8.0 — key from the environment
+
+- `server.py`: `ANTHROPIC_API_KEY`, `ANTHROPIC_BASE_URL` and `GALAXY_MODEL` fill in whatever `config.json` leaves out. `config.json` still wins, and is now optional.
+- Adds `.env.example`, `requirements.txt`, `requirements-dev.txt`, `tests/test_server.py`.
+- `.gitignore` now covers `.env`, tool caches and `node_modules/`.
+
 ## v0.7.1 — review fixes
 
 Fixes from `/ponytail-review` of v0.7.0:
