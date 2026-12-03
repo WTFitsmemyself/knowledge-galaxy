@@ -2,6 +2,14 @@
 
 Every version is an annotated git tag. Newest first. `git show <tag>` prints the tag message and the diff.
 
+## v0.7.0 — working page again
+
+- `viewer/index.html` goes back to the v0.1.0 script (galaxy renders, bloom is back) and imports `voice.js`. All inline voice code from v0.2.0 to v0.5.0 is gone.
+- Typing and voice share one `ask()` that posts to `/chat`. Every answer is spoken.
+- A greeting is queued on load and spoken on the first click.
+- The answer box shows the sentence that was sent, so a combined voice message is visible.
+- `window.galaxy.registerVoiceRoute` is available in the console.
+
 ## v0.6.0 — voice module
 
 - New `viewer/voice.js`: one module that owns speaking, listening, the pause buffer, voice routes and the mute flag. Not loaded by the page yet.
