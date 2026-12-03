@@ -1,57 +1,47 @@
-# Contributing to the Knowledge Galaxy
+# Contributing
 
-Thanks for wanting to contribute. This project is small and personal, so the bar
-for a new contribution is deliberately low: **small, reviewable, non-breaking**.
-Anything that touches the voice pipeline or the chat flow needs a quick human
-check before it is merged.
+Small, reviewable, non-breaking changes are welcome. By taking part you agree to the [Code of Conduct](CODE_OF_CONDUCT.md). Security problems go through [SECURITY.md](SECURITY.md), not public issues.
 
 ## How to contribute
 
-1. **Fork** the repo and clone your fork.
-2. **Create a branch** from `main` for your change.
-3. **Make the change** — prefer editing the smallest file that carries the logic.
-4. **Test locally** (where possible):
-   - Run `python3 build.py` to regenerate `viewer/graph-data.js`.
-   - Start `server.py` and open `http://127.0.0.1:4700/`.
-   - For speech changes, use a real browser with a microphone and verify with
-     `?mute=1` that nothing speaks when it should be silent.
-5. **Open a Pull Request** with a short description of what changed and why.
+1. Fork the repo and create a branch from `main`.
+2. Set up as in the [README](README.md#setup), then `pip install -r requirements-dev.txt`.
+3. Make the change. Add or update a test when you change logic.
+4. Run the checks from the [README](README.md#checks). All must pass.
+5. Open a pull request and fill in the template.
+
+Commit messages follow [Conventional Commits](https://www.conventionalcommits.org/): `feat(voice): ...`, `fix(server): ...`, `docs: ...`, `ci: ...`. Add a line to `CHANGELOG.md` for anything a user would notice.
+
+## Branch protection
+
+`main` is meant to be protected with these settings (GitHub: Settings, Branches, add a rule for `main`):
+
+- Require a pull request before merging. No direct pushes.
+- Require status checks to pass: the `check` job from the CI workflow.
+- Require branches to be up to date before merging.
+- Do not allow force pushes or deletions.
+
+Maintainers follow the same rules.
 
 ## What you can add
 
-- **Voice commands / voice routes:** push a new entry onto the `VOICE_ROUTES`
-  list in `viewer/index.html`. Each entry is `{ pattern: RegExp, handler: string }`
-  where `handler` is one of the keys in `handleVoiceCommand` (or add a new one).
-  Do not edit the core `onResult` logic if you can avoid it.
-- **New notes:** add `.md` files anywhere under `notes/`. Run
-  `python3 build.py` to rebuild `viewer/graph-data.js` before committing.
-- **README / docs:** fix typos, clarify a setup step, or add a section.
+- **Voice commands.** Call `registerVoiceRoute(pattern, handler)`. Do not edit the core of `viewer/voice.js` for a new command. See the README.
+- **Notes.** Add `.md` files under `notes/`, run `python3 build.py`, and commit the new `viewer/graph-data.js`.
+- **Docs.** Fixes and clarifications.
 
 ## What to avoid
 
-- **God files:** keep a single file that does too much under the spotlight.
-- **Secrets:** never commit API keys or tokens. `config.json` is gitignored.
-- **Big refactors:** this repo favors the smallest change that works.
-- **Dependencies:** the viewer uses CDN scripts only; do not add npm packages.
+- **Secrets.** Never commit keys or tokens. `config.json` and `.env` are gitignored; keep it that way.
+- **New dependencies.** The page has no npm and no build step. The server uses the standard library plus `anthropic`.
+- **Big refactors.** Open an issue first.
 
-## Voice pipeline at a glance
+## Voice changes need a real browser
 
-```
-mic button  -> webkitSpeechRecognition (continuous)
-   |
-   | onResult (final text)
-   v
-processVoice()  --> route matched?  -> handleVoiceCommand() (bypasses brain)
-   | no match?   -> buffer.append()   -> scheduleFinish(FINISH_MS=900)
-   |                          pause > FINISH_MS -> submitQuestion() -> /chat
-```
+The automated tests fake the browser. Before a voice PR, also run the manual plan below in Chrome or Edge with a microphone, and say in the PR that you did.
 
-## Review checklist
-
-Before marking a PR ready:
-
-- [ ] Builds and the page loads (`python3 build.py` + server start)
-- [ ] Voice route tests pass for the new command
-- [ ] No secrets added
-- [ ] `graph-data.js` regenerated and committed
-- [ ] PR description explains behavior changes
+1. Load the page. Nothing speaks. Click anywhere: the greeting speaks.
+2. Click the mic. Say one sentence with a half-second pause in the middle. One combined question is sent.
+3. Say "stop", then "wait". The status line shows `heard "stop"` and `heard "wait"` at once.
+4. In the console run `galaxy.registerVoiceRoute(/^galaxy ping/i, () => console.log('pong'))`, say "galaxy ping". `pong` is logged and no `/chat` request is made.
+5. Open `/?mute=1`. Ask something. No sound, the status line still changes.
+6. Ask by voice and watch the status line go `listening`, `thinking`, `speaking`, `listening`.

@@ -14,10 +14,11 @@ below — a PR with no description is hard to review.
 
 ## Checklist
 
-- [ ] `python3 build.py` was run and `viewer/graph-data.js` is committed
+- [ ] Lint, typecheck and tests pass locally (commands in the README)
+- [ ] If notes changed: `python3 build.py` was run and `viewer/graph-data.js` is committed
 - [ ] No secrets or API keys added
 - [ ] The change touches only what it should (no unrelated files)
 
 ---
-If this PR changes the voice pipeline, please also confirm the new command
-behaves and add it to `VOICE_ROUTES` in `viewer/index.html`.
+If this PR changes voice, confirm you ran the manual plan in CONTRIBUTING.md in
+Chrome or Edge. New commands go through `registerVoiceRoute()`, not the core.

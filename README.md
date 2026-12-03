@@ -1,77 +1,92 @@
 # Knowledge Galaxy
 
-A 3D knowledge galaxy built from your markdown notes. It indexes notes, renders
-them as a glowing 3D force graph you can fly around, and can answer questions by
-searching your notes through a local chat server.
+A JARVIS-style assistant for your markdown notes. It indexes the notes, draws them as a 3D galaxy you can fly through, answers questions from them through a local chat server, and talks and listens using the browser's own speech engine.
 
 ## What's inside
 
-| File | Purpose |
+| Path | Purpose |
 |---|---|
-| `build.py` | Scans every `notes/**/*.md`, writes `viewer/graph-data.js` with `const GRAPH = {nodes, links}`. Node ids are array indexes. |
+| `build.py` | Scans `notes/**/*.md` and writes `viewer/graph-data.js`. |
 | `server.py` | Serves `viewer/` on `127.0.0.1:4700` and answers `POST /chat`. |
-| `config.json` | API key + model + base URL (the browser can never fetch this; it lives in the project root). |
-| `notes/` | Your markdown notes (30 sample notes about a 26-year-old digital nomad). |
-| `viewer/` | The single-page 3D viewer (no npm, no build step, no framework). |
+| `viewer/index.html` | The page: galaxy, chat box, mic button, status line. |
+| `viewer/voice.js` | All voice code: speaking, listening, pause buffer, voice routes, mute. |
+| `notes/` | The markdown notes (30 samples included). |
+| `tests/` | `node --test` for voice, `unittest` for the server. |
 
-## Run it
+The stack is Python standard library plus the `anthropic` package on the server, and one static page with no build step in the browser.
 
-1. Copy `config.example.json` to `config.json` and paste your key:
+## Setup
 
-   ```bash
-   cp config.example.json config.json
-   ```
+```bash
+python3 -m venv .venv
+.venv/bin/pip install -r requirements.txt
+cp config.example.json config.json   # then paste your key into it
+```
 
-2. (Optional) Regenerate the graph index if you add notes:
+`config.json` is gitignored. If you prefer environment variables, see `.env.example`; `config.json` wins where both are set. Do not end `base_url` with `/v1`, the SDK adds it.
 
-   ```bash
-   python3 build.py
-   ```
+## Run
 
-3. Start the server:
+```bash
+python3 build.py            # only after adding or changing notes
+.venv/bin/python server.py
+```
 
-   ```bash
-   cd ~/knowledge-galaxy
-   .venv/bin/python server.py
-   ```
+Open <http://127.0.0.1:4700/> in Chrome or Edge.
 
-4. Open <http://127.0.0.1:4700/>.
+## Chat
 
-`config.json` is gitignored (it holds the key). `config.example.json` is the
-template; `server.py` re-reads it on every request, so you can paste a key and
-refresh without restarting.
+`POST /chat` with `{"question": "..."}`. Notes are scored by keyword overlap, the top 6 go to the model, and the reply is `{"answer": "...", "nodes": [ids]}`. The matching notes light up in the galaxy.
 
-## Chat brain
+## How voice works
 
-- `POST /chat` with `{"question": "..."}`.
-- Every note is scored by keyword overlap (title matches weighted higher).
-- Top 6 notes go into the system prompt for the Anthropic Messages API.
-- A short rolling history (last 6 turns) keeps follow-ups natural.
-- The answer is returned as `{"answer": "...", "nodes": [indexes]}`.
+Everything is the browser's Web Speech API. No speech service, no cost.
 
-## Voice interface
+- **Speaking.** Every answer is read aloud with `speechSynthesis`. The voice is the first match of: a Japanese female voice (Kyoko, O-Ren, Nanami, Haruka, Ayumi, Sayaka), any Japanese voice, a known English female voice, the browser default. A Japanese voice reads English with an accent; that is the "anime" sound. To change it, edit `pickVoice()` in `viewer/voice.js`.
+- **First click.** Browsers block audio until you interact with the page. Anything spoken before your first click waits in a queue and plays on that click. The page queues a greeting this way.
+- **Listening.** The mic button starts `webkitSpeechRecognition`. What you say goes through the same `/chat` flow as typing. Click the button again to stop.
+- **Pauses.** The recogniser finalises a phrase whenever you pause. The page does not send it yet. It waits `FINISH_MS` (900 ms, first line of `viewer/voice.js`). Any new speech in that window is appended and restarts the wait. Only the pause that ends your thought sends the whole sentence.
+- **Interrupts.** "stop" or "wait" said on their own skip the wait and act at once. Both silence the assistant. "stop" also throws away what you said so far. "wait" keeps it, so your next words continue the sentence.
+- **Voice routes.** A list of `pattern` plus `handler` pairs, checked before a sentence goes to `/chat`. The first match runs and the brain is not called. Typed questions skip the routes.
+- **Status line** (top left): `idle`, `listening`, `thinking`, `speaking`, or an error.
+- **While it speaks** the mic ignores everything except "stop" and "wait", so it does not answer itself.
 
-The viewer adds a microphone button and a status line. All audio is browser-native
-(Web Speech API) — no paid services.
+### Adding a voice command
 
-- **Speaking** uses `speechSynthesis`. It prefers a Japanese (`ja-*`) voice,
-  then a female-sounding voice, then the first available voice.
-- **Listening** uses `webkitSpeechRecognition` (continuous, interim results).
-  Recognition finalizes on a `FINISH_MS` (900ms) silence window, not on the first
-  final result. If you speak again before the timer fires, the buffer is extended
-  and the timer restarts. The last pause that outlasts `FINISH_MS` sends the
-  combined sentence.
-- **Interrupt words** (`stop`, `wait`, `help`, etc.) are in `VOICE_ROUTES` and
-  are checked before the sentence ever reaches the brain — they short-circuit and
-  fire instantly.
-- **`?mute=1`** in the URL blocks every sound in that tab (useful for testing
-  from a background tab).
-- **Status line** shows `idle`, `listening`, `thinking`, `speaking`.
-- Audio is locked until your first click on the page (browser autoplay policy).
+Do not edit `voice.js`. Register a route from your own code:
 
-## Tech
+```js
+import { registerVoiceRoute, speak } from './voice.js';
+registerVoiceRoute(/^what time is it/i, () => speak(new Date().toLocaleTimeString()));
+```
 
-- Frontend: single HTML page using `3d-force-graph` (CDN pinned) + `three`
-  (CDN pinned). No npm, no build step, no framework.
-- Backend: Python 3 standard library `http.server` + `anthropic` (in `.venv`).
-- Notes index: Python standard library.
+From the browser console the same function is at `galaxy.registerVoiceRoute`.
+
+### The `?mute=1` flag
+
+Open <http://127.0.0.1:4700/?mute=1> and that tab never speaks. The check is inside `speak()`, the only function that makes sound, so nothing can go around it. Listening and the status line still work.
+
+### Browser support
+
+| Browser | Speaking | Listening |
+|---|---|---|
+| Chrome, Edge (desktop) | yes | yes |
+| Safari | yes | partial, not tested |
+| Firefox | yes | no, the mic button shows an error in the status line |
+
+Chrome sends microphone audio to Google to transcribe it. Recognition language is fixed to `en-US`.
+
+## Checks
+
+```bash
+pip install -r requirements-dev.txt
+ruff check --isolated --select E4,E7,E9,F . && node --check viewer/voice.js   # lint
+mypy server.py build.py                                                      # typecheck
+python -m unittest discover -s tests && node --test                          # tests
+```
+
+CI runs the same commands on every pull request. Versions are listed in [CHANGELOG.md](CHANGELOG.md).
+
+## License
+
+MIT, see [LICENSE](LICENSE).

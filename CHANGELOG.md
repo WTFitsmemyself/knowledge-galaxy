@@ -2,6 +2,13 @@
 
 Every version is an annotated git tag. Newest first. `git show <tag>` prints the tag message and the diff.
 
+## v0.9.1 — repo health docs
+
+- `README.md` rewritten: setup, run, how voice works, `?mute=1`, browser support, checks.
+- `CONTRIBUTING.md` rewritten: workflow, branch protection settings, manual voice test plan.
+- Adds `CODE_OF_CONDUCT.md` (Contributor Covenant 2.1) and `SECURITY.md`.
+- PR template no longer points at the removed `VOICE_ROUTES` list.
+
 ## v0.9.0 — CI
 
 - `.github/workflows/ci.yml`: install, lint (`ruff`, `node --check`), typecheck (`mypy`), tests (`unittest`, `node --test`) on every PR and on pushes to `main`.
