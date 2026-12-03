@@ -13,7 +13,7 @@ let send = () => {}; // the /chat flow, set by initVoice
 let onStatus = () => {};
 let status = 'idle';
 let listening = false;
-let unlocked = false; // true after the first click or key press
+let unlocked = false; // true after the first click
 const queued = []; // lines waiting for that first click
 let buffer = '';
 let timer;
@@ -43,7 +43,11 @@ export function speak(text) {
   const u = new SpeechSynthesisUtterance(text);
   u.voice = pickVoice(speechSynthesis.getVoices());
   // shortcut: Chrome cuts remote voices off after ~15s, split into sentences if answers get long
-  u.onend = u.onerror = () => { if (!speechSynthesis.pending) rest(); };
+  u.onend = u.onerror = () => {
+    if (speechSynthesis.pending) return;
+    if (listening) rec.abort(); // drop the tail of our own voice still inside the recogniser; onend restarts it
+    rest();
+  };
   speechSynthesis.speak(u);
   setStatus('speaking');
 }
@@ -86,7 +90,7 @@ export function toggleMic() {
   }
   const SR = globalThis.webkitSpeechRecognition || globalThis.SpeechRecognition;
   if (!SR) return setStatus('error', 'no speech recognition here, use Chrome or Edge');
-  rec = new SR();
+  const r = rec = new SR();
   rec.continuous = true;
   rec.interimResults = true;
   rec.lang = 'en-US';
@@ -98,7 +102,7 @@ export function toggleMic() {
     listening = false;
     setStatus('error', 'mic: ' + e.error);
   };
-  rec.onend = () => { if (listening) rec.start(); }; // Chrome ends sessions on its own; the button decides
+  rec.onend = () => { if (listening && rec === r) r.start(); }; // Chrome ends sessions on its own; the button decides
   listening = true;
   rec.start();
   rest();
@@ -109,5 +113,5 @@ export function initVoice(opts) {
   ({ send, onStatus } = opts);
   globalThis.speechSynthesis?.getVoices(); // voices load lazily; ask early so the first line has them
   const unlock = () => { unlocked = true; queued.splice(0).forEach(speak); };
-  for (const type of ['click', 'keydown']) addEventListener(type, unlock, { once: true, capture: true });
+  addEventListener('click', unlock, { once: true, capture: true }); // Enter in the form also fires a click
 }

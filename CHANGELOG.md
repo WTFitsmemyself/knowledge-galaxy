@@ -2,6 +2,15 @@
 
 Every version is an annotated git tag. Newest first. `git show <tag>` prints the tag message and the diff.
 
+## v0.7.1 — review fixes
+
+Fixes from `/ponytail-review` of v0.7.0:
+
+- **Echo loop:** when speech ends, the recogniser is restarted so the tail of the assistant's own voice is not sent back to `/chat` as a question.
+- **Double mic click:** a stale recognition session can no longer call `start()` on the new one.
+- **Leaner unlock:** only `click` unlocks audio. Enter in the form fires a click too, so the `keydown` listener was not needed.
+- One more test: mic results reach the buffer and the echo flush runs.
+
 ## v0.7.0 — working page again
 
 - `viewer/index.html` goes back to the v0.1.0 script (galaxy renders, bloom is back) and imports `voice.js`. All inline voice code from v0.2.0 to v0.5.0 is gone.

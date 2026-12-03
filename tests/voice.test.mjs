@@ -15,7 +15,11 @@ globalThis.speechSynthesis = {
   cancel: () => { spoken.length = 0; },
 };
 
-const { FINISH_MS, registerVoiceRoute, initVoice, heard, speak, pickVoice } = await import('../viewer/voice.js');
+let aborts = 0;
+let mic;
+globalThis.webkitSpeechRecognition = class { constructor() { mic = this; } start() {} stop() {} abort() { aborts++; } };
+
+const { FINISH_MS, registerVoiceRoute, initVoice, heard, speak, pickVoice, toggleMic } = await import('../viewer/voice.js');
 
 mock.timers.enable({ apis: ['setTimeout'] });
 const sent = [];
@@ -82,7 +86,23 @@ test('while speaking, the mic ignores everything except interrupts', () => {
   assert.equal(spoken.length, 0); // cancelled
 });
 
+test('mic results reach the buffer, and the end of speech flushes our own echo', () => {
+  sent.length = 0;
+  toggleMic();
+  assert.equal(statuses.at(-1), 'listening');
+  mic.onresult({ resultIndex: 0, results: [Object.assign([{ transcript: ' hello there' }], { isFinal: true })] });
+  mock.timers.tick(FINISH_MS);
+  assert.deepEqual(sent, ['hello there']);
+  speak('answer');
+  spoken.at(-1).onend();
+  assert.equal(aborts, 1);
+  assert.equal(statuses.at(-1), 'listening');
+  toggleMic();
+  assert.equal(statuses.at(-1), 'idle');
+});
+
 test('?mute=1 silences speak() itself', () => {
+  spoken.length = 0;
   location.search = '?foo=2&mute=1';
   speak('should stay silent');
   assert.equal(spoken.length, 0);
