@@ -2,33 +2,48 @@
 export const FINISH_MS = 900; // silence that ends a thought; the one timing knob
 
 const INTERRUPTS = ['stop', 'wait']; // said alone, these skip the FINISH_MS buffer
-const routes = []; // { pattern, handler }, checked in order before a sentence reaches the brain
+type Route = { pattern: RegExp; handler: (text: string) => unknown };
+type Kind = 'idle' | 'listening' | 'thinking' | 'speaking' | 'error';
+type Result = { isFinal: boolean; 0: { transcript: string } };
+// the slice of the browser's recogniser that this file uses
+interface Recogniser {
+  continuous: boolean;
+  interimResults: boolean;
+  lang: string;
+  onresult: (e: { resultIndex: number; results: ArrayLike<Result> }) => void;
+  onerror: (e: { error: string }) => void;
+  onend: () => void;
+  start(): void;
+  stop(): void;
+  abort(): void;
+}
+const routes: Route[] = []; // { pattern, handler }, checked in order before a sentence reaches the brain
 
 /** Add a voice command: when pattern matches a heard sentence, handler(text) runs instead of /chat. */
-export function registerVoiceRoute(pattern, handler) {
+export function registerVoiceRoute(pattern: RegExp, handler: (text: string) => unknown) {
   routes.push({ pattern, handler });
 }
 
-let send = () => {}; // the /chat flow, set by initVoice
-let onStatus = () => {};
-let status = 'idle';
+let send: (text: string) => unknown = () => {}; // the /chat flow, set by initVoice
+let onStatus: (kind: Kind, text: string, listening: boolean) => void = () => {};
+let status: Kind = 'idle';
 let listening = false;
 let unlocked = false; // true after the first click
-const queued = []; // lines waiting for that first click
+const queued: string[] = []; // lines waiting for that first click
 let buffer = '';
-let timer;
-let rec;
+let timer: ReturnType<typeof setTimeout> | undefined;
+let rec: Recogniser;
 
 /** kind: idle | listening | thinking | speaking | error. text defaults to kind. */
-export function setStatus(kind, text = kind) {
+export function setStatus(kind: Kind, text: string = kind) {
   status = kind;
   onStatus(kind, text, listening);
 }
 const rest = () => setStatus(listening ? 'listening' : 'idle');
 
 /** Japanese female voices are the closest thing a browser has to an anime voice. */
-export function pickVoice(voices) {
-  const named = re => voices.find(v => re.test(v.name));
+export function pickVoice<V extends { name: string; lang: string }>(voices: V[]): V | null {
+  const named = (re: RegExp) => voices.find(v => re.test(v.name));
   return named(/kyoko|o-ren|nanami|haruka|ayumi|sayaka/i)
     || voices.find(v => v.lang.replace('_', '-').startsWith('ja'))
     || named(/female|samantha|zira|aria|jenny|karen|moira|tessa/i)
@@ -36,7 +51,7 @@ export function pickVoice(voices) {
 }
 
 /** The only function that makes sound. */
-export function speak(text) {
+export function speak(text: string) {
   if (new URLSearchParams(location.search).get('mute') === '1') return rest(); // ?mute=1: this tab never speaks
   if (!text || !globalThis.speechSynthesis) return rest();
   if (!unlocked) { queued.push(text); return rest(); } // browsers block audio before the first click
@@ -52,7 +67,7 @@ export function speak(text) {
   setStatus('speaking');
 }
 
-function hush(word) {
+function hush(word: string) {
   clearTimeout(timer);
   queued.length = 0;
   globalThis.speechSynthesis?.cancel();
@@ -63,13 +78,13 @@ registerVoiceRoute(/^stop\W*$/i, () => { buffer = ''; hush('stop'); });
 registerVoiceRoute(/^wait\W*$/i, () => hush('wait')); // keeps the buffer: your next words continue the sentence
 
 /** Routes first, brain second. */
-export function dispatch(text) {
+export function dispatch(text: string) {
   const route = routes.find(r => text.match(r.pattern));
   return route ? route.handler(text) : send(text);
 }
 
 /** Every recognition result lands here. Interim results carry no text yet, but prove you are still talking. */
-export function heard(text, isFinal = true) {
+export function heard(text: string, isFinal = true) {
   text = text.trim();
   if (isFinal && INTERRUPTS.includes(text.toLowerCase().replace(/[^a-z]/g, ''))) return dispatch(text);
   if (status === 'speaking') return; // the mic hears our own voice; only interrupts get through
@@ -88,7 +103,8 @@ export function toggleMic() {
     rec.stop();
     return rest();
   }
-  const SR = globalThis.webkitSpeechRecognition || globalThis.SpeechRecognition;
+  const g = globalThis as unknown as Record<string, (new () => Recogniser) | undefined>;
+  const SR = g.webkitSpeechRecognition || g.SpeechRecognition;
   if (!SR) return setStatus('error', 'no speech recognition here, use Chrome or Edge');
   const r = rec = new SR();
   rec.continuous = true;
@@ -109,7 +125,7 @@ export function toggleMic() {
 }
 
 /** send(text) is the /chat flow; onStatus(kind, text, listening) draws the status line. */
-export function initVoice(opts) {
+export function initVoice(opts: { send: typeof send; onStatus: typeof onStatus }) {
   ({ send, onStatus } = opts);
   globalThis.speechSynthesis?.getVoices(); // voices load lazily; ask early so the first line has them
   const unlock = () => { unlocked = true; queued.splice(0).forEach(speak); };

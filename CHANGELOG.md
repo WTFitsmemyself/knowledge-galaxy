@@ -2,6 +2,15 @@
 
 Every version is an annotated git tag. Newest first. `git show <tag>` prints the tag message and the diff.
 
+## v1.3.0 — galaxy and voice in React + TypeScript
+
+Migration step 4 of 5.
+- `src/app/Galaxy.tsx`: the galaxy, chat box, mic button and status line as one client component. The page (`page.tsx`) reads the notes from Postgres on the server.
+- `voice.js` moved to `src/lib/voice.ts` with types. Behaviour and tests unchanged.
+- `window.galaxy.registerVoiceRoute` still works for the test plan.
+- Checked: typecheck, lint, 11 tests and `next build` pass; the page renders its markup. **Not yet checked in a real browser** (the local Chromium was missing): run the voice test plan once.
+Roll back: `git checkout v1.2.0`.
+
 ## v1.2.0 — API routes in Node
 
 Migration step 3 of 5. Same behaviour as `server.py`, now TypeScript on top of Postgres.

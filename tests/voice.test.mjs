@@ -19,7 +19,7 @@ let aborts = 0;
 let mic;
 globalThis.webkitSpeechRecognition = class { constructor() { mic = this; } start() {} stop() {} abort() { aborts++; } };
 
-const { FINISH_MS, registerVoiceRoute, initVoice, heard, speak, pickVoice, toggleMic } = await import('../viewer/voice.js');
+const { FINISH_MS, registerVoiceRoute, initVoice, heard, speak, pickVoice, toggleMic } = await import('../src/lib/voice.ts');
 
 mock.timers.enable({ apis: ['setTimeout'] });
 const sent = [];
