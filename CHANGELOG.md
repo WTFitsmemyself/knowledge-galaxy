@@ -2,6 +2,14 @@
 
 Every version is an annotated git tag. Newest first. `git show <tag>` prints the tag message and the diff.
 
+## v1.0.0 — Next.js + TypeScript shell
+
+Migration step 1 of 5. The old Python server and `viewer/` still work and are untouched.
+- Next.js 16 + TypeScript app in `src/` (`npm run dev` serves on 4700, so stop `server.py` first).
+- `docker-compose.yml`: PostgreSQL 17 on `127.0.0.1:5433`. `DATABASE_URL` added to `.env.example`.
+- Backend choice: Node, as Next.js route handlers, so frontend and backend share one TypeScript codebase and one process.
+Roll back: `git checkout v0.9.1`.
+
 ## v0.9.1 — repo health docs
 
 - `README.md` rewritten: setup, run, how voice works, `?mute=1`, browser support, checks.
