@@ -1,6 +1,34 @@
 // Voice for the galaxy. Browser Web Speech API only, no speech services.
 export const FINISH_MS = 900; // silence that ends a thought; the one timing knob
 
+// ---- THE VOICE: swap it here. A young, soft, bright English female voice, breathy via a raised pitch. ----
+const PITCH = 1.3; // 1.2 to 1.4 sounds young without going squeaky
+const RATE = 1.0; // near 1 stays clear
+/** Best English female voice installed; any English voice next; null (browser default) otherwise. */
+export function pickVoice<V extends { name: string; lang: string }>(voices: V[]): V | null {
+  const en = voices.filter(v => v.lang.replace('_', '-').toLowerCase().startsWith('en'));
+  return (
+    en.find(v => /google uk english female/i.test(v.name)) ||
+    en.find(v => /female|samantha|serena|karen|moira|tessa|zira|aria|jenny|libby|sonia/i.test(v.name)) ||
+    en[0] ||
+    null
+  );
+}
+
+/** Spoken text must be clean: no markdown, emoji, *actions* or "kya"-style sound effects read aloud. */
+export function cleanForSpeech(text: string): string {
+  return text
+    .replace(/```[\s\S]*?```/g, ' ')
+    .replace(/\*\*([^*]+)\*\*/g, '$1') // **bold** keeps its words
+    .replace(/\*[^*\n]+\*/g, ' ') // *roleplay actions* (a single-star *emphasis* goes too, which is fine)
+    .replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1') // links and images keep their text
+    .replace(/[`*_#>~|]/g, '')
+    .replace(/[\p{Extended_Pictographic}\uFE0F\u200D]/gu, '')
+    .replace(/\b(ky+a+h*|nya+h*|uwu|owo)\b[!?…~.]*/gi, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
 const INTERRUPTS = ['stop', 'wait']; // said alone, these skip the FINISH_MS buffer
 type Route = { pattern: RegExp; handler: (text: string) => unknown };
 type Kind = 'idle' | 'listening' | 'thinking' | 'speaking' | 'error';
@@ -41,22 +69,17 @@ export function setStatus(kind: Kind, text: string = kind) {
 }
 const rest = () => setStatus(listening ? 'listening' : 'idle');
 
-/** Japanese female voices are the closest thing a browser has to an anime voice. */
-export function pickVoice<V extends { name: string; lang: string }>(voices: V[]): V | null {
-  const named = (re: RegExp) => voices.find(v => re.test(v.name));
-  return named(/kyoko|o-ren|nanami|haruka|ayumi|sayaka/i)
-    || voices.find(v => v.lang.replace('_', '-').startsWith('ja'))
-    || named(/female|samantha|zira|aria|jenny|karen|moira|tessa/i)
-    || null; // null = the browser's default voice
-}
-
 /** The only function that makes sound. */
 export function speak(text: string) {
   if (new URLSearchParams(location.search).get('mute') === '1') return rest(); // ?mute=1: this tab never speaks
   if (!text || !globalThis.speechSynthesis) return rest();
   if (!unlocked) { queued.push(text); return rest(); } // browsers block audio before the first click
-  const u = new SpeechSynthesisUtterance(text);
+  const clean = cleanForSpeech(text);
+  if (!clean) return rest();
+  const u = new SpeechSynthesisUtterance(clean);
   u.voice = pickVoice(speechSynthesis.getVoices());
+  u.pitch = PITCH;
+  u.rate = RATE;
   // shortcut: Chrome cuts remote voices off after ~15s, split into sentences if answers get long
   u.onend = u.onerror = () => {
     if (speechSynthesis.pending) return;

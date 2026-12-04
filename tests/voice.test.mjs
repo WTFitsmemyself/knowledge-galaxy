@@ -19,7 +19,7 @@ let aborts = 0;
 let mic;
 globalThis.webkitSpeechRecognition = class { constructor() { mic = this; } start() {} stop() {} abort() { aborts++; } };
 
-const { FINISH_MS, registerVoiceRoute, initVoice, heard, speak, pickVoice, toggleMic } = await import('../src/lib/voice.ts');
+const { FINISH_MS, registerVoiceRoute, initVoice, heard, speak, pickVoice, cleanForSpeech, toggleMic } = await import('../src/lib/voice.ts');
 
 mock.timers.enable({ apis: ['setTimeout'] });
 const sent = [];
@@ -110,11 +110,25 @@ test('?mute=1 silences speak() itself', () => {
   location.search = '';
 });
 
-test('pickVoice prefers a Japanese female voice, then any ja voice, then female, then default', () => {
+test('pickVoice prefers Google UK English Female, then other English females, then any English, else the default', () => {
   const v = (name, lang) => ({ name, lang });
-  const alex = v('Alex', 'en-US'), sam = v('Samantha', 'en-US'), g = v('Google 日本語', 'ja-JP'), kyoko = v('Kyoko', 'ja-JP');
-  assert.equal(pickVoice([alex, sam, g, kyoko]), kyoko);
-  assert.equal(pickVoice([alex, sam, g]), g);
-  assert.equal(pickVoice([alex, sam]), sam);
-  assert.equal(pickVoice([alex]), null);
+  const alex = v('Alex', 'en-US'), sam = v('Samantha', 'en-US'), uk = v('Google UK English Female', 'en-GB'), kyoko = v('Kyoko', 'ja-JP');
+  assert.equal(pickVoice([alex, sam, uk, kyoko]), uk);
+  assert.equal(pickVoice([alex, sam, kyoko]), sam);
+  assert.equal(pickVoice([kyoko, alex]), alex);
+  assert.equal(pickVoice([kyoko]), null);
+});
+
+test('cleanForSpeech strips markdown, emoji, *actions* and kya', () => {
+  assert.equal(cleanForSpeech('**Bold** and `code` with [a link](http://x.y) ✨'), 'Bold and code with a link');
+  assert.equal(cleanForSpeech('*blushes* Kya! The archives are silent… 🖤'), 'The archives are silent…');
+  assert.equal(cleanForSpeech('# Title\n- one\n- two'), 'Title - one - two');
+});
+
+test('speech uses the anime voice settings', () => {
+  speak('Hello, senpai.');
+  const u = spoken.at(-1);
+  assert.equal(u.pitch, 1.3);
+  assert.equal(u.rate, 1);
+  u.onend();
 });

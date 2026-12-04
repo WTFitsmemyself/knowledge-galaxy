@@ -14,6 +14,7 @@ export default function Galaxy({ nodes, links }: Props) {
   const box = useRef<HTMLDivElement>(null);
   const graph = useRef<ForceGraph3DInstance | null>(null);
   const lit = useRef<Set<number> | null>(null);
+  const focusRef = useRef<((n: GNode) => void) | null>(null);
   const [panel, setPanel] = useState<GNode | null>(null);
   const [status, setStat] = useState<{ kind: string; text: string }>({ kind: 'idle', text: 'idle' });
   const [listening, setListening] = useState(false);
@@ -39,7 +40,12 @@ export default function Galaxy({ nodes, links }: Props) {
     try {
       const d = await (await fetch('/api/chat', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ question }) })).json();
       setAnswer({ text: d.error ?? d.answer, err: !!d.error });
-      if (d.nodes?.length) light(new Set<number>(d.nodes));
+      // about the notes: show where the answer came from. Small talk comes back with no nodes and moves nothing.
+      if (d.nodes?.length >= 4) light(new Set<number>(d.nodes)); // a cluster: light it all
+      else if (d.nodes?.length) {
+        const top = graph.current?.graphData().nodes.find(n => (n as GNode).id === d.nodes[0]);
+        if (top) focusRef.current?.(top as GNode); // flies the camera and opens the panel
+      }
       if (!d.error) said = d.answer;
     } catch (err) {
       setAnswer({ text: 'Could not reach the server: ' + (err as Error).message, err: true });
@@ -81,6 +87,7 @@ export default function Galaxy({ nodes, links }: Props) {
         light(new Set([n.id, ...neighbours[n.id]]));
         setPanel(n);
       }
+      focusRef.current = focus;
       g.postProcessingComposer().addPass(new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 1.6, .8, 0));
       const pos = new Float32Array(6000 * 3);
       for (let i = 0; i < pos.length; i += 3) pos.set(new THREE.Vector3().randomDirection().multiplyScalar(2500 + Math.random() * 3000).toArray(), i);
@@ -100,7 +107,7 @@ export default function Galaxy({ nodes, links }: Props) {
       send: ask, // safe in this one-time effect: ask only uses setters and refs, which never change
       onStatus: (kind, text, on) => { setStat({ kind, text }); setListening(on); },
     });
-    speak('Galaxy online. Ask me anything.'); // waits in the queue until the first click
+    speak('Hello, senpai.'); // waits in the queue until the first click
     return () => { dead = true; removeEventListener('resize', onResize); graph.current?._destructor(); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -117,6 +124,7 @@ export default function Galaxy({ nodes, links }: Props) {
         </aside>
       )}
       <div id="chat">
+        <div id="count">{nodes.length} notes indexed</div>
         <div id="status" className={status.kind} role="status" aria-live="polite">{status.text}</div>
         <div id="answer" className={answer.err ? 'err' : ''} role="status">{answer.text}</div>
         <form onSubmit={async e => { e.preventDefault(); const t = q.trim(); if (t && (await ask(t))) setQ(''); }}>

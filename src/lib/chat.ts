@@ -2,7 +2,8 @@ import { readFileSync } from 'node:fs';
 import Anthropic from '@anthropic-ai/sdk';
 import { pool } from './db';
 import type { Note } from './notes';
-import { SYSTEM, topNotes } from './score';
+import { systemPrompt } from './persona';
+import { topNotes } from './score';
 
 type Config = { api_key: string; model: string; base_url?: string };
 
@@ -30,7 +31,9 @@ export async function ask(question: string): Promise<{ answer: string; nodes: nu
   const { rows: past } = await pool.query<{ role: 'user' | 'assistant'; content: string }>(
     'select role, content from (select * from messages order by id desc limit 6) m order by id',
   );
-  const prev = past.length >= 2 ? past[past.length - 2].content : '';
+  // only a very short question ("why?") borrows the previous one; otherwise small talk would inherit old matches
+  const short = question.split(/\s+/).length <= 3;
+  const prev = short && past.length >= 2 ? past[past.length - 2].content : '';
   const used = topNotes(`${question} ${prev}`, notes);
   const context = used.map(i => `[${i}] ${notes[i].label}\n${notes[i].excerpt}`).join('\n\n');
   // the SDK adds /v1 itself
@@ -41,7 +44,7 @@ export async function ask(question: string): Promise<{ answer: string; nodes: nu
     const r = await client.messages.create({
       model: cfg.model,
       max_tokens: budget,
-      system: SYSTEM + (context || '(no matching notes)'),
+      system: systemPrompt(cfg.model, cfg.base_url, context),
       messages,
       output_config: { effort: 'medium' },
     } as Anthropic.MessageCreateParamsNonStreaming);

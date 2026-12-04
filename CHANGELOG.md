@@ -2,6 +2,15 @@
 
 Every version is an annotated git tag. Newest first. `git show <tag>` prints the tag message and the diff.
 
+## v1.6.0 — gothic companion
+
+- `src/lib/persona.ts`: the whole persona in one commented block (under 300 words), plus a brain line rebuilt from `config.json` (`model`, and local or cloud from `base_url`). Persona and brain line come first and never change between turns; notes and the question come after.
+- Notes now need a score of 2 to count, and only a very short question (3 words or fewer) borrows the previous one. Small talk gets no notes, so the camera stays still.
+- Camera: one source note flies the camera and opens its panel; four or more light the whole cluster.
+- Voice: English female voice (prefers Google UK English Female, Samantha and similar), pitch 1.3, rate 1.0, all in one commented block at the top of `voice.ts`. Markdown, emoji, `*actions*` and "kya" are stripped before speaking.
+- Boot line is "Hello, senpai." and the screen shows the real note count from the graph data.
+Roll back: `git checkout v1.5.0`.
+
 ## v1.5.0 — deployment
 
 - `Dockerfile`, `docker-compose.prod.yml` (app + Postgres, own project name `galaxy-prod`), `.dockerignore`. Tested: built, imported 30 notes, `/` returned 200 and `/api/graph` returned 30 nodes and 150 links.
