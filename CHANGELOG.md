@@ -2,6 +2,15 @@
 
 Every version is an annotated git tag. Newest first. `git show <tag>` prints the tag message and the diff.
 
+## v1.2.0 — API routes in Node
+
+Migration step 3 of 5. Same behaviour as `server.py`, now TypeScript on top of Postgres.
+- `GET /api/graph`: notes and links from the database.
+- `POST /api/chat`: same note scoring, same prompt, same errors (400, 503, 502). History now lives in the `messages` table, so it survives restarts.
+- `config.json` and the environment variables work as before. A trailing `/v1` in `base_url` is stripped, which fixes the `/v1/v1` error.
+- Checked live: the same question picks the same notes (5, 2, 19) as the Python server.
+Roll back: `git checkout v1.1.0`.
+
 ## v1.1.0 — notes in PostgreSQL
 
 Migration step 2 of 5.
