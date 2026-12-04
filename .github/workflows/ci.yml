@@ -10,21 +10,17 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.13"
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+          cache: npm
       - name: Install
-        run: pip install -r requirements-dev.txt
+        run: npm ci
       - name: Lint
-        run: |
-          ruff check --isolated --select E4,E7,E9,F .
-          node --check viewer/voice.js
+        run: npm run lint
       - name: Typecheck
-        run: mypy server.py build.py
+        run: npm run typecheck
       - name: Test
-        run: |
-          python -m unittest discover -s tests
-          node --test
+        run: npm test
+      - name: Build
+        run: npm run build

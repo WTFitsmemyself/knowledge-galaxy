@@ -14,8 +14,8 @@ below — a PR with no description is hard to review.
 
 ## Checklist
 
-- [ ] Lint, typecheck and tests pass locally (commands in the README)
-- [ ] If notes changed: `python3 build.py` was run and `viewer/graph-data.js` is committed
+- [ ] `npm run lint`, `npm run typecheck` and `npm test` pass
+- [ ] If notes changed: `npm run db:import` still works
 - [ ] No secrets or API keys added
 - [ ] The change touches only what it should (no unrelated files)
 

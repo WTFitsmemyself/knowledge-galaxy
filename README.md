@@ -6,46 +6,46 @@ A JARVIS-style assistant for your markdown notes. It indexes the notes, draws th
 
 | Path | Purpose |
 |---|---|
-| `build.py` | Scans `notes/**/*.md` and writes `viewer/graph-data.js`. |
-| `server.py` | Serves `viewer/` on `127.0.0.1:4700` and answers `POST /chat`. |
-| `viewer/index.html` | The page: galaxy, chat box, mic button, status line. |
-| `viewer/voice.js` | All voice code: speaking, listening, pause buffer, voice routes, mute. |
+| `src/app/` | Next.js pages: the galaxy (`Galaxy.tsx`) and the API routes `/api/graph`, `/api/chat`. |
+| `src/lib/voice.ts` | All voice code: speaking, listening, pause buffer, voice routes, mute. |
+| `src/lib/chat.ts`, `score.ts` | Note scoring and the model call. History is stored in Postgres. |
+| `db/schema.sql`, `scripts/import-notes.ts` | Tables and the notes importer. |
 | `notes/` | The markdown notes (30 samples included). |
-| `tests/` | `node --test` for voice, `unittest` for the server. |
+| `tests/` | `node --test` for voice, scoring and the notes scanner. |
 
-The stack is Python standard library plus the `anthropic` package on the server, and one static page with no build step in the browser.
+Stack: Next.js + TypeScript, PostgreSQL, Node route handlers (one language and one process for UI and API).
 
 ## Setup
 
 ```bash
-python3 -m venv .venv
-.venv/bin/pip install -r requirements.txt
-cp config.example.json config.json   # then paste your key into it
+npm install
+cp .env.example .env            # optional; or copy config.example.json to config.json and paste your key
+npm run db:up                   # Postgres 17 in Docker on 127.0.0.1:5433
+npm run db:import               # load notes/ into the database (rerun after changing notes)
 ```
 
-`config.json` is gitignored. If you prefer environment variables, see `.env.example`; `config.json` wins where both are set. Do not end `base_url` with `/v1`, the SDK adds it.
+`config.json` and `.env` are gitignored. `config.json` wins where both set a value. Next.js reads `.env` itself; the key can also be exported as `ANTHROPIC_API_KEY`.
 
 ## Run
 
 ```bash
-python3 build.py            # only after adding or changing notes
-.venv/bin/python server.py
+npm run dev          # http://127.0.0.1:4700
 ```
 
-Open <http://127.0.0.1:4700/> in Chrome or Edge.
+Open it in Chrome or Edge. `npm run build && npm start` runs the production build.
 
 ## Chat
 
-`POST /chat` with `{"question": "..."}`. Notes are scored by keyword overlap, the top 6 go to the model, and the reply is `{"answer": "...", "nodes": [ids]}`. The matching notes light up in the galaxy.
+`POST /api/chat` with `{"question": "..."}`. Notes are scored by keyword overlap (titles count triple), the top 6 go to the model, and the reply is `{"answer": "...", "nodes": [ids]}`. The matching notes light up in the galaxy. The last 6 messages are kept in the `messages` table.
 
 ## How voice works
 
 Everything is the browser's Web Speech API. No speech service, no cost.
 
-- **Speaking.** Every answer is read aloud with `speechSynthesis`. The voice is the first match of: a Japanese female voice (Kyoko, O-Ren, Nanami, Haruka, Ayumi, Sayaka), any Japanese voice, a known English female voice, the browser default. A Japanese voice reads English with an accent; that is the "anime" sound. To change it, edit `pickVoice()` in `viewer/voice.js`.
+- **Speaking.** Every answer is read aloud with `speechSynthesis`. The voice is the first match of: a Japanese female voice (Kyoko, O-Ren, Nanami, Haruka, Ayumi, Sayaka), any Japanese voice, a known English female voice, the browser default. A Japanese voice reads English with an accent; that is the "anime" sound. To change it, edit `pickVoice()` in `src/lib/voice.ts`.
 - **First click.** Browsers block audio until you interact with the page. Anything spoken before your first click waits in a queue and plays on that click. The page queues a greeting this way.
 - **Listening.** The mic button starts `webkitSpeechRecognition`. What you say goes through the same `/chat` flow as typing. Click the button again to stop.
-- **Pauses.** The recogniser finalises a phrase whenever you pause. The page does not send it yet. It waits `FINISH_MS` (900 ms, first line of `viewer/voice.js`). Any new speech in that window is appended and restarts the wait. Only the pause that ends your thought sends the whole sentence.
+- **Pauses.** The recogniser finalises a phrase whenever you pause. The page does not send it yet. It waits `FINISH_MS` (900 ms, first line of `src/lib/voice.ts`). Any new speech in that window is appended and restarts the wait. Only the pause that ends your thought sends the whole sentence.
 - **Interrupts.** "stop" or "wait" said on their own skip the wait and act at once. Both silence the assistant. "stop" also throws away what you said so far. "wait" keeps it, so your next words continue the sentence.
 - **Voice routes.** A list of `pattern` plus `handler` pairs, checked before a sentence goes to `/chat`. The first match runs and the brain is not called. Typed questions skip the routes.
 - **Status line** (top left): `idle`, `listening`, `thinking`, `speaking`, or an error.
@@ -79,10 +79,7 @@ Chrome sends microphone audio to Google to transcribe it. Recognition language i
 ## Checks
 
 ```bash
-pip install -r requirements-dev.txt
-ruff check --isolated --select E4,E7,E9,F . && node --check viewer/voice.js   # lint
-mypy server.py build.py                                                      # typecheck
-python -m unittest discover -s tests && node --test                          # tests
+npm run lint && npm run typecheck && npm test
 ```
 
 CI runs the same commands on every pull request. Versions are listed in [CHANGELOG.md](CHANGELOG.md).

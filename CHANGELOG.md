@@ -2,6 +2,14 @@
 
 Every version is an annotated git tag. Newest first. `git show <tag>` prints the tag message and the diff.
 
+## v1.4.0 — old stack removed, CI and docs updated
+
+Migration step 5 of 5.
+- Removed `server.py`, `build.py`, `viewer/`, the Python requirements and Python tests. Everything they did now lives in `src/`.
+- CI: `npm ci`, lint, typecheck, test, build. No Python.
+- README, CONTRIBUTING, SECURITY, PR template and `.env.example` rewritten for the new stack.
+Roll back to the Python version: `git checkout v0.9.1`.
+
 ## v1.3.0 — galaxy and voice in React + TypeScript
 
 Migration step 4 of 5.

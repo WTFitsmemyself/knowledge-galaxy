@@ -5,9 +5,9 @@ Small, reviewable, non-breaking changes are welcome. By taking part you agree to
 ## How to contribute
 
 1. Fork the repo and create a branch from `main`.
-2. Set up as in the [README](README.md#setup), then `pip install -r requirements-dev.txt`.
+2. Set up as in the [README](README.md#setup).
 3. Make the change. Add or update a test when you change logic.
-4. Run the checks from the [README](README.md#checks). All must pass.
+4. Run `npm run lint && npm run typecheck && npm test`. All must pass.
 5. Open a pull request and fill in the template.
 
 Commit messages follow [Conventional Commits](https://www.conventionalcommits.org/): `feat(voice): ...`, `fix(server): ...`, `docs: ...`, `ci: ...`. Add a line to `CHANGELOG.md` for anything a user would notice.
@@ -25,14 +25,14 @@ Maintainers follow the same rules.
 
 ## What you can add
 
-- **Voice commands.** Call `registerVoiceRoute(pattern, handler)`. Do not edit the core of `viewer/voice.js` for a new command. See the README.
-- **Notes.** Add `.md` files under `notes/`, run `python3 build.py`, and commit the new `viewer/graph-data.js`.
+- **Voice commands.** Call `registerVoiceRoute(pattern, handler)`. Do not edit the core of `src/lib/voice.ts` for a new command. See the README.
+- **Notes.** Add `.md` files under `notes/`, run `npm run db:import` to check them.
 - **Docs.** Fixes and clarifications.
 
 ## What to avoid
 
 - **Secrets.** Never commit keys or tokens. `config.json` and `.env` are gitignored; keep it that way.
-- **New dependencies.** The page has no npm and no build step. The server uses the standard library plus `anthropic`.
+- **New dependencies.** Keep the list in `package.json` short; say why in the PR.
 - **Big refactors.** Open an issue first.
 
 ## Voice changes need a real browser

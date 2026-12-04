@@ -14,7 +14,7 @@ body:
     id: env
     attributes:
       label: Environment
-      description: OS, browser, node/Python versions, `server.py` port.
+      description: OS, browser, Node version.
     validations:
       required: false
   - type: textarea
