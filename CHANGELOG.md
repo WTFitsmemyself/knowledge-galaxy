@@ -2,6 +2,12 @@
 
 Every version is an annotated git tag. Newest first. `git show <tag>` prints the tag message and the diff.
 
+## v1.5.0 — deployment
+
+- `Dockerfile`, `docker-compose.prod.yml` (app + Postgres, own project name `galaxy-prod`), `.dockerignore`. Tested: built, imported 30 notes, `/` returned 200 and `/api/graph` returned 30 nodes and 150 links.
+- README rewritten: quick start, configuration table, three deploy options, HTTPS and password, backups, API, troubleshooting.
+Roll back: `git checkout v1.4.0`.
+
 ## v1.4.0 — old stack removed, CI and docs updated
 
 Migration step 5 of 5.

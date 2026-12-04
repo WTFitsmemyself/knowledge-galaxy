@@ -1,42 +1,137 @@
 # Knowledge Galaxy
 
-A JARVIS-style assistant for your markdown notes. It indexes the notes, draws them as a 3D galaxy you can fly through, answers questions from them through a local chat server, and talks and listens using the browser's own speech engine.
+A JARVIS-style assistant for your markdown notes. It draws the notes as a 3D galaxy you can fly through, answers questions from them with an LLM, and talks and listens through the browser's own speech engine. No paid speech service.
 
-## What's inside
+**Stack:** Next.js 16 + TypeScript (UI and API routes), PostgreSQL 17, Node 22. The model is called through the Anthropic SDK, so any Anthropic-compatible endpoint works.
+
+## Contents
+
+[Quick start](#quick-start) · [Configuration](#configuration) · [Deploy](#deploy) · [How it works](#how-it-works) · [Use your own notes](#use-your-own-notes) · [How voice works](#how-voice-works) · [API](#api) · [Scripts](#scripts) · [Troubleshooting](#troubleshooting) · [Versions](#versions)
+
+## Quick start
+
+Needs Node 22+ and Docker.
+
+```bash
+git clone git@github.com:WTFitsmemyself/knowledge-galaxy.git && cd knowledge-galaxy
+npm install
+cp config.example.json config.json   # paste your API key (or see Configuration)
+npm run db:up                         # Postgres in Docker on 127.0.0.1:5433
+npm run db:import                     # load notes/ into the database
+npm run dev                           # http://127.0.0.1:4700
+```
+
+Open it in Chrome or Edge, click once anywhere (browsers block sound before that), then type or press the mic.
+
+## Configuration
+
+Values come from `config.json` first, then the environment. `config.json` is read on every request, so you can change the key without a restart. Both `config.json` and `.env` are gitignored.
+
+| Setting | `config.json` | Environment | Default |
+|---|---|---|---|
+| API key | `api_key` | `ANTHROPIC_API_KEY` | none (chat returns 503) |
+| Model | `model` | `GALAXY_MODEL` | `claude-opus-5-5` |
+| Endpoint | `base_url` | `ANTHROPIC_BASE_URL` | the official API. A trailing `/v1` is stripped, the SDK adds it. |
+| Database | none | `DATABASE_URL` | `postgres://galaxy:galaxy@127.0.0.1:5433/galaxy` |
+
+Next.js loads `.env` by itself. `.env.example` lists every variable.
+
+## Deploy
+
+The app has **no login**. Anyone who can reach it can spend your API key and read your notes. Keep it on localhost, or put authentication in front of it (see below).
+
+### Option A: Docker Compose on a server (recommended)
+
+Runs the app and its own Postgres. Needs Docker on the server.
+
+```bash
+git clone git@github.com:WTFitsmemyself/knowledge-galaxy.git && cd knowledge-galaxy
+cat > .env <<EOF
+POSTGRES_PASSWORD=$(openssl rand -hex 16)
+ANTHROPIC_API_KEY=sk-ant-...
+# ANTHROPIC_BASE_URL=...
+# GALAXY_MODEL=...
+EOF
+docker compose -f docker-compose.prod.yml up -d --build
+docker compose -f docker-compose.prod.yml run --rm app node --experimental-strip-types scripts/import-notes.ts
+```
+
+The app listens on `127.0.0.1:4700` only. Data lives in the `galaxy-prod_dbdata` volume. To update:
+
+```bash
+git pull && docker compose -f docker-compose.prod.yml up -d --build
+```
+
+Re-run the import command after changing anything in `notes/` (it replaces the notes and links and keeps the chat history).
+
+### HTTPS and a password (needed for the microphone)
+
+Browsers only allow the microphone on `https://` or `localhost`, so a public deployment needs TLS. Caddy does both TLS and a password in a few lines. Make the hash with `caddy hash-password`, then use this `Caddyfile`:
+
+```
+galaxy.example.com {
+    basic_auth {
+        you <paste-the-hash-here>
+    }
+    reverse_proxy 127.0.0.1:4700
+}
+```
+
+### Option B: no Docker on the server
+
+Needs Node 22+ and a PostgreSQL database you can reach.
+
+```bash
+npm ci
+export DATABASE_URL=postgres://user:pass@host:5432/dbname ANTHROPIC_API_KEY=sk-ant-...
+npm run db:import
+npm run build
+npm start                              # port 4700; use systemd or pm2 to keep it alive
+```
+
+### Option C: Vercel or another serverless host
+
+Works with a hosted Postgres (Neon, Supabase, RDS). Set `DATABASE_URL` and `ANTHROPIC_API_KEY` in the project settings, run `DATABASE_URL=... npm run db:import` once from your machine, and deploy. There is no `config.json` there, so use the environment. Add authentication first, for example Vercel's deployment protection. Chat answers can take several seconds, so check your plan's function time limit.
+
+### Backups
+
+```bash
+docker compose -f docker-compose.prod.yml exec db pg_dump -U galaxy galaxy > backup.sql
+```
+
+Notes come from `notes/` and can be re-imported; only the `messages` table (chat history) is worth backing up.
+
+## How it works
+
+```
+browser  ──  Galaxy.tsx (3d-force-graph + three)  ──  voice.ts (speech in and out)
+   │
+   ├─ page load        server reads notes + links from Postgres
+   └─ POST /api/chat   score notes by keywords (title x3) ─▶ top 6 + last 6 messages ─▶ model ─▶ answer + note ids
+                                                                                        │
+                                                         answer is spoken, notes light up, history saved to Postgres
+```
 
 | Path | Purpose |
 |---|---|
-| `src/app/` | Next.js pages: the galaxy (`Galaxy.tsx`) and the API routes `/api/graph`, `/api/chat`. |
-| `src/lib/voice.ts` | All voice code: speaking, listening, pause buffer, voice routes, mute. |
-| `src/lib/chat.ts`, `score.ts` | Note scoring and the model call. History is stored in Postgres. |
-| `db/schema.sql`, `scripts/import-notes.ts` | Tables and the notes importer. |
-| `notes/` | The markdown notes (30 samples included). |
-| `tests/` | `node --test` for voice, scoring and the notes scanner. |
+| `src/app/Galaxy.tsx` | The galaxy, chat box, mic button, status line. |
+| `src/app/api/graph`, `api/chat` | The two API routes. |
+| `src/lib/voice.ts` | All voice code. |
+| `src/lib/chat.ts`, `score.ts` | The model call and note scoring. |
+| `src/lib/notes.ts` | Reads `notes/` and finds links between notes. |
+| `db/schema.sql` | Tables: `notes`, `links`, `messages`. |
+| `scripts/import-notes.ts` | Loads `notes/` into Postgres. |
+| `tests/` | `node --test` suites for voice, scoring, notes. |
 
-Stack: Next.js + TypeScript, PostgreSQL, Node route handlers (one language and one process for UI and API).
+Chat uses plain keyword scoring, not embeddings: simple and free, but a question that shares no words with a note will not find it.
 
-## Setup
+## Use your own notes
 
-```bash
-npm install
-cp .env.example .env            # optional; or copy config.example.json to config.json and paste your key
-npm run db:up                   # Postgres 17 in Docker on 127.0.0.1:5433
-npm run db:import               # load notes/ into the database (rerun after changing notes)
-```
+1. Replace the files in `notes/` with your own `.md` files. Folder names become the groups (colours in the galaxy).
+2. Run `npm run db:import` (or the Docker import command above).
+3. Reload the page.
 
-`config.json` and `.env` are gitignored. `config.json` wins where both set a value. Next.js reads `.env` itself; the key can also be exported as `ANTHROPIC_API_KEY`.
-
-## Run
-
-```bash
-npm run dev          # http://127.0.0.1:4700
-```
-
-Open it in Chrome or Edge. `npm run build && npm start` runs the production build.
-
-## Chat
-
-`POST /api/chat` with `{"question": "..."}`. Notes are scored by keyword overlap (titles count triple), the top 6 go to the model, and the reply is `{"answer": "...", "nodes": [ids]}`. The matching notes light up in the galaxy. The last 6 messages are kept in the `messages` table.
+Two notes are linked when one mentions the other's title, or both contain the same `[[wikilink]]`. The first 700 characters of each note go to the model.
 
 ## How voice works
 
@@ -76,13 +171,50 @@ Open <http://127.0.0.1:4700/?mute=1> and that tab never speaks. The check is ins
 
 Chrome sends microphone audio to Google to transcribe it. Recognition language is fixed to `en-US`.
 
-## Checks
+## API
+
+| Route | Description |
+|---|---|
+| `GET /api/graph` | `{ nodes: [{id, label, group, excerpt}], links: [{source, target}] }` |
+| `POST /api/chat` | Body `{"question": "..."}` (max 10 KB). Returns `{answer, nodes}`. Errors: 400 bad body, 503 no API key, 502 model failure. |
+
+```bash
+curl -s localhost:4700/api/chat -d '{"question":"what is my pricing formula"}'
+```
+
+## Scripts
+
+| Command | What it does |
+|---|---|
+| `npm run dev` | Dev server on port 4700. |
+| `npm run build` / `npm start` | Production build and server. |
+| `npm run db:up` | Start the dev Postgres (Docker, port 5433). |
+| `npm run db:import` | Load `notes/` into the database. |
+| `npm run lint` / `typecheck` / `test` | The checks CI runs on every PR. |
+
+## Troubleshooting
+
+| Symptom | Fix |
+|---|---|
+| Chat says "No API key yet" (503) | Set `api_key` in `config.json` or `ANTHROPIC_API_KEY`. |
+| Chat says `NotFoundError` or `/v1/v1` | `base_url` points at the wrong place. The app strips one trailing `/v1`; check the rest. |
+| Page error, `ECONNREFUSED 5433` | Postgres is not running: `npm run db:up`. |
+| Galaxy shows no notes | Run `npm run db:import`. |
+| Nothing is spoken | Click the page once. Also check the URL has no `?mute=1`. |
+| Mic button shows an error | Use Chrome or Edge, allow the microphone, and use `localhost` or HTTPS. |
+| Port 4700 in use | Stop the other process, or run `npx next dev -p 4701`. |
+
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md). Security reports: [SECURITY.md](SECURITY.md). Code of conduct: [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md).
 
 ```bash
 npm run lint && npm run typecheck && npm test
 ```
 
-CI runs the same commands on every pull request. Versions are listed in [CHANGELOG.md](CHANGELOG.md).
+## Versions
+
+Every step is an annotated git tag, listed in [CHANGELOG.md](CHANGELOG.md). `v0.9.1` is the last Python version; `v1.x` is the Next.js + Postgres rebuild.
 
 ## License
 

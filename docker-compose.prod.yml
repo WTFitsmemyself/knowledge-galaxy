@@ -1,0 +1,25 @@
+name: galaxy-prod # separate containers and volume from the dev compose file
+# Whole stack in containers: docker compose -f docker-compose.prod.yml up -d --build
+services:
+  db:
+    image: postgres:17
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: galaxy
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: galaxy
+    volumes:
+      - dbdata:/var/lib/postgresql/data
+  app:
+    build: .
+    restart: unless-stopped
+    depends_on: [db]
+    environment:
+      DATABASE_URL: postgres://galaxy:${POSTGRES_PASSWORD}@db:5432/galaxy
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      ANTHROPIC_BASE_URL: ${ANTHROPIC_BASE_URL:-}
+      GALAXY_MODEL: ${GALAXY_MODEL:-claude-opus-5-5}
+    ports:
+      - "127.0.0.1:4700:4700" # put a TLS + auth proxy in front, see README
+volumes:
+  dbdata:
