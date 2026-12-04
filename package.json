@@ -8,7 +8,9 @@
     "start": "next start -p 4700",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
-    "test": "node --test"
+    "test": "node --experimental-strip-types --test",
+    "db:up": "docker compose up -d db",
+    "db:import": "node --experimental-strip-types scripts/import-notes.ts"
   },
   "devDependencies": {
     "@types/node": "^26.6.11",

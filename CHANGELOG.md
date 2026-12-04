@@ -2,6 +2,14 @@
 
 Every version is an annotated git tag. Newest first. `git show <tag>` prints the tag message and the diff.
 
+## v1.1.0 — notes in PostgreSQL
+
+Migration step 2 of 5.
+- `db/schema.sql`: `notes`, `links`, `messages` (chat history, replaces the in-memory deque).
+- `src/lib/notes.ts`: TypeScript port of `build.py`. A test checks it gives the exact same 30 notes and 150 links as `build.py`.
+- `npm run db:up` starts Postgres, `npm run db:import` loads the notes.
+Roll back: `git checkout v1.0.0`.
+
 ## v1.0.0 — Next.js + TypeScript shell
 
 Migration step 1 of 5. The old Python server and `viewer/` still work and are untouched.
